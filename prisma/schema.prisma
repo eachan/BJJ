@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// SQLite does not support native enums, so string fields are validated in app code.
+// Roles: "PRACTITIONER" | "COACH"
+// Belt:  "white" | "blue" | "purple" | "brown" | "black"
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  belt         String   @default("white")
+  stripes      Int      @default(0)
+  role         String   @default("PRACTITIONER")
+  gym          String?
+  createdAt    DateTime @default(now())
+
+  // Self-relation: a practitioner can be linked to a coach.
+  coachId  String?
+  coach    User?   @relation("CoachStudents", fields: [coachId], references: [id])
+  students User[]  @relation("CoachStudents")
+
+  techniques UserTechnique[]
+  sessions   TrainingSession[]
+  attendance Attendance[]
+  rolls      RollVideo[]
+}
+
+model Technique {
+  id          String @id @default(cuid())
+  name        String
+  belt        String
+  category    String
+  description String
+
+  users UserTechnique[]
+
+  @@unique([name, belt])
+}
+
+model UserTechnique {
+  id               String   @id @default(cuid())
+  userId           String
+  techniqueId      String
+  status           String   @default("NOT_STARTED") // NOT_STARTED | PRACTICING | MASTERED
+  coachValidated   Boolean  @default(false)
+  coachNote        String?
+  assignedPractice String?
+  updatedAt        DateTime @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  technique Technique @relation(fields: [techniqueId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, techniqueId])
+}
+
+model Drill {
+  id          String @id @default(cuid())
+  name        String
+  description String
+  type        String // SOLO | PARTNER
+  focus       String // e.g. guard, passing, escapes, takedowns, submissions
+  belt        String
+  durationMin Int    @default(5)
+
+  sessionDrills SessionDrill[]
+}
+
+model TrainingSession {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String // SOLO | PARTNER
+  focus     String
+  notes     String?
+  createdAt DateTime @default(now())
+
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  drills SessionDrill[]
+}
+
+model SessionDrill {
+  id        String @id @default(cuid())
+  sessionId String
+  drillId   String
+  order     Int    @default(0)
+
+  session TrainingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  drill   Drill           @relation(fields: [drillId], references: [id], onDelete: Cascade)
+}
+
+model Attendance {
+  id          String   @id @default(cuid())
+  userId      String
+  date        DateTime @default(now())
+  gym         String
+  durationMin Int      @default(60)
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RollVideo {
+  id        String   @id @default(cuid())
+  userId    String
+  filename  String
+  url       String
+  status    String   @default("PENDING") // PENDING | ANALYZING | DONE | ERROR
+  feedback  String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
